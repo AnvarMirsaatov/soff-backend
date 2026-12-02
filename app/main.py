@@ -1,24 +1,30 @@
 import os
+import sys
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.database import engine, Base, SessionLocal
+if __name__ == "__main__" and __package__ is None:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from app.database import engine, Base, SessionLocal, ensure_schema_compatibility
 from app.routers import listings, categories, upload
+from app.utils import FILES_DIR
 from seed import seed_data
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
     FastAPI Lifespan: Server ishga tushganda va to'xtaganda bajariladigan amallar.
-    1. Barcha jadvallarni yaratadi (Base.metadata.create_all).
+    1. Barcha jadvallarni yaratadi va eski sxemalarni moslaydi.
     2. Agar baza bo'sh bo'lsa, seed.py orqali barcha 6 ta ota kategoriya,
        sub-kategoriyalar va sifatli namunaviy listinglarni avtomatik yuklaydi.
     """
     print("[Lifespan] Server ishga tushmoqda...")
-    # 1. Jadvallarni yaratish
+    # 1. Jadvallarni yaratish va sxemani moslash
     Base.metadata.create_all(bind=engine)
+    ensure_schema_compatibility(engine)
     print("[Lifespan] Jadvallar tekshirildi/yaratildi.")
 
     # 2. Baza bo'sh bo'lsa avtomatik seed qilish
@@ -61,7 +67,6 @@ app.add_middleware(
 )
 
 # 2. Statik fayllarni /files/ yo'nalishiga ulash
-FILES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "files")
 os.makedirs(FILES_DIR, exist_ok=True)
 app.mount("/files", StaticFiles(directory=FILES_DIR), name="files")
 
@@ -101,3 +106,11 @@ def health_check():
         "status": "ok",
         "database_type": db_type
     }
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    host = os.getenv("HOST", "0.0.0.0")
+    port = int(os.getenv("PORT", "8000"))
+    uvicorn.run("app.main:app", host=host, port=port, reload=False)

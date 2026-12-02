@@ -32,6 +32,8 @@ class CategoryTreeResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+CategoryTreeResponse.model_rebuild()
+
 # Backwards compatibility aliases
 CategoryResponse = CategoryTreeResponse
 SubcategoryResponse = CategoryTreeResponse

@@ -1,5 +1,3 @@
-import os
-import uuid
 from typing import Optional, List
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File, status
 from sqlalchemy.orm import Session
@@ -12,14 +10,10 @@ from app.schemas import (
     ListingListResponse,
     ListingImageResponse
 )
-from app.models import ListingImage
+from app.utils import validate_image_extension, save_uploaded_image
 from app import crud
 
 router = APIRouter(prefix="/api/v1/listings", tags=["Listings"])
-
-FILES_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "files")
-
-ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 
 @router.get("", response_model=ListingListResponse, summary="Listinglar ro'yxatini olish")
 def list_listings(
@@ -90,6 +84,11 @@ def create_listing(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"ID {listing_in.subcategory_id} ga ega bo'lgan sub-kategoriya topilmadi."
+            )
+        if listing_in.inner_category_id and subcategory.parent_id != listing_in.inner_category_id:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Sub-kategoriya '{subcategory.name}' tanlangan ichki kategoriyaga tegishli emas."
             )
 
     return crud.create_listing(db, listing_in)
@@ -183,42 +182,23 @@ async def upload_listing_images(
             detail=f"Slug '{slug}' bo'yicha mahsulot topilmadi"
         )
 
-    os.makedirs(FILES_DIR, exist_ok=True)
+    for file in files:
+        validate_image_extension(file.filename)
+
     created_images = []
     current_order = len(listing.images)
 
     for file in files:
-        ext = os.path.splitext(file.filename)[1].lower() if file.filename else ""
-        if ext not in ALLOWED_IMAGE_EXTENSIONS:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Fayl '{file.filename}' formati qo'llab-quvvatlanmaydi. Ruxsat berilgan: {', '.join(ALLOWED_IMAGE_EXTENSIONS)}"
-            )
-
-        unique_filename = f"{uuid.uuid4().hex}{ext}"
-        destination = os.path.join(FILES_DIR, unique_filename)
-
-        content = await file.read()
-        with open(destination, "wb") as f:
-            f.write(content)
-
-        image_url = f"/files/{unique_filename}"
-        is_main = False
-        if not listing.image_url:
-            listing.image_url = image_url
-            is_main = True
-
-        new_img = ListingImage(
-            listing_id=listing.id,
+        image_url, _ = await save_uploaded_image(file)
+        is_main = not bool(listing.image_url)
+        new_img = crud.add_listing_image(
+            db,
+            listing=listing,
             image_url=image_url,
             is_main=is_main,
-            order=current_order
+            order=current_order,
         )
-        db.add(new_img)
-        db.commit()
-        db.refresh(new_img)
         created_images.append(new_img)
         current_order += 1
 
-    db.refresh(listing)
     return created_images

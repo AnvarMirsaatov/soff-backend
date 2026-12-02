@@ -36,9 +36,21 @@ pip install -r requirements.txt
 
 ### 3. Serverni ishga tushirish:
 ```bash
-uvicorn app.main:app --reload --port 8000
+# Tezkor ishga tushirish (virtual muhitni avtomatik ishlatadi):
+./start.sh
+
+# Yoki qo'lda:
+.venv/bin/uvicorn app.main:app --reload --port 8000
+
+# Yoki to'g'ridan-to'g'ri Python orqali:
+.venv/bin/python app/main.py
 ```
 Server ishga tushishi bilan jadvallar avtomatik yaratiladi va 3 darajali namunaviy ma'lumotlar yuklanadi.
+
+### 4. Testlarni ishga tushirish:
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
 
 ---
 

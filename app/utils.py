@@ -1,7 +1,52 @@
+import os
 import re
 import unicodedata
-from typing import Optional
+import uuid
+from typing import Optional, Tuple
+from fastapi import HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
+
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FILES_DIR = os.path.join(BASE_DIR, "files")
+ALLOWED_IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
+
+
+def validate_image_extension(filename: Optional[str]) -> str:
+    """Yuklanayotgan rasm fayli kengaytmasini tekshiradi va kichik harfda qaytaradi."""
+    if not filename:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Fayl nomi ko'rsatilmadi",
+        )
+    ext = os.path.splitext(filename)[1].lower()
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Fayl '{filename}' formati qo'llab-quvvatlanmaydi. "
+                f"Faqat {', '.join(sorted(ALLOWED_IMAGE_EXTENSIONS))} formatlari qabul qilinadi."
+            ),
+        )
+    return ext
+
+
+async def save_uploaded_image(file: UploadFile, files_dir: str = FILES_DIR) -> Tuple[str, str]:
+    """Rasmni tekshirib unikal nom bilan saqlaydi va (image_url, filename) qaytaradi."""
+    ext = validate_image_extension(file.filename)
+    content = await file.read()
+    if not content:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Fayl '{file.filename}' bo'sh bo'lmasligi kerak",
+        )
+
+    os.makedirs(files_dir, exist_ok=True)
+    unique_filename = f"{uuid.uuid4().hex}{ext}"
+    destination = os.path.join(files_dir, unique_filename)
+    with open(destination, "wb") as f:
+        f.write(content)
+
+    return f"/files/{unique_filename}", unique_filename
 
 try:
     from slugify import slugify as py_slugify

@@ -191,7 +191,7 @@ def get_listings(
 
     total = query.count()
     items = (
-        query.order_by(Listing.created_at.desc())
+        query.order_by(Listing.created_at.desc(), Listing.id.desc())
         .offset(skip)
         .limit(limit)
         .all()
